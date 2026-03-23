@@ -1,65 +1,207 @@
-import Image from "next/image";
+'use client';
+
+import { useState, useCallback, useRef } from 'react';
+import { Day, Stop, INITIAL_DAYS } from '@/data/itinerary';
+import DayCard from '@/components/DayCard';
+import AddDayModal from '@/components/AddDayModal';
+import AddStopModal from '@/components/AddStopModal';
+
+function uid() {
+  return Math.random().toString(36).slice(2, 9);
+}
 
 export default function Home() {
+  const [days, setDays] = useState<Day[]>(INITIAL_DAYS);
+  const [dayModalOpen, setDayModalOpen] = useState(false);
+  const [stopModalOpen, setStopModalOpen] = useState(false);
+  const [editingDay, setEditingDay] = useState<Day | null>(null);
+  const [addingStopDayId, setAddingStopDayId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [expandAll, setExpandAll] = useState(false);
+  const dragSrcId = useRef<string | null>(null);
+
+  const updateDay = useCallback((id: string, data: Partial<Day>) => {
+    setDays((prev) => prev.map((d) => (d.id === id ? { ...d, ...data } : d)));
+  }, []);
+
+  const removeDay = useCallback((id: string) => {
+    setDays((prev) => prev.filter((d) => d.id !== id));
+  }, []);
+
+  const handleSaveDay = useCallback(
+    (data: { title: string; km: string; tip: string; color: Day['color'] }) => {
+      if (editingDay) {
+        updateDay(editingDay.id, data);
+      } else {
+        const newDay: Day = { id: 'd' + uid(), stops: [], ...data };
+        setDays((prev) => [...prev, newDay]);
+      }
+      setDayModalOpen(false);
+      setEditingDay(null);
+    },
+    [editingDay, updateDay]
+  );
+
+  const openAddStop = useCallback((dayId: string) => {
+    setAddingStopDayId(dayId);
+    setStopModalOpen(true);
+  }, []);
+
+  const handleSaveStop = useCallback(
+    (data: { name: string; desc: string; type: Stop['type'] }) => {
+      if (!addingStopDayId) return;
+      const newStop: Stop = { id: 's' + uid(), ...data };
+      setDays((prev) =>
+        prev.map((d) =>
+          d.id === addingStopDayId ? { ...d, stops: [...d.stops, newStop] } : d
+        )
+      );
+      setStopModalOpen(false);
+      setAddingStopDayId(null);
+    },
+    [addingStopDayId]
+  );
+
+  const updateStop = useCallback(
+    (dayId: string, stopId: string, field: 'name' | 'desc', value: string) => {
+      setDays((prev) =>
+        prev.map((d) =>
+          d.id === dayId
+            ? { ...d, stops: d.stops.map((s) => (s.id === stopId ? { ...s, [field]: value } : s)) }
+            : d
+        )
+      );
+    },
+    []
+  );
+
+  const removeStop = useCallback((dayId: string, stopId: string) => {
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id === dayId ? { ...d, stops: d.stops.filter((s) => s.id !== stopId) } : d
+      )
+    );
+  }, []);
+
+  // Drag & Drop
+  const handleDragStart = useCallback((e: React.DragEvent, id: string) => {
+    dragSrcId.current = id;
+    e.dataTransfer.effectAllowed = 'move';
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent, id: string) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverId(id);
+  }, []);
+
+  const handleDrop = useCallback((e: React.DragEvent, targetId: string) => {
+    e.preventDefault();
+    setDragOverId(null);
+    const srcId = dragSrcId.current;
+    if (!srcId || srcId === targetId) return;
+    setDays((prev) => {
+      const arr = [...prev];
+      const srcIdx = arr.findIndex((d) => d.id === srcId);
+      const tgtIdx = arr.findIndex((d) => d.id === targetId);
+      const [moved] = arr.splice(srcIdx, 1);
+      arr.splice(tgtIdx, 0, moved);
+      return arr;
+    });
+    dragSrcId.current = null;
+  }, []);
+
+  const handleDragEnd = useCallback(() => {
+    setDragOverId(null);
+    dragSrcId.current = null;
+  }, []);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main>
+      {/* Romantic hero header */}
+      <header>
+        <div className="header-inner">
+          <div className="header-label">Nossa Viagem</div>
+          <h1>Sul do Brasil</h1>
+          <p className="header-sub">
+            24/jan Jaguariúna → Curitiba · 25 Serra Gaúcha · 26 Trilha + Urubici · 27 Urubici · 28 Floripa · 29 Floripa · 30 BC + Beto Carrero · 31 BC + Retorno
           </p>
+          <div className="header-meta">
+            <span className="meta-chip">🗓️ 24 a 31 de janeiro · <strong>{days.length} dias</strong></span>
+            <span className="meta-chip">🚗 De carro</span>
+            <span className="meta-chip">💑 Casal</span>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className="header-deco" aria-hidden="true">
+          <span>🌿</span><span>🏔️</span><span>🌊</span><span>🎡</span>
         </div>
-      </main>
-    </div>
+      </header>
+
+      {/* Legend */}
+      <div className="legend">
+        <div className="leg"><div className="leg-dot" style={{ background: '#2d6a4f' }} />Natureza / Trilha</div>
+        <div className="leg"><div className="leg-dot" style={{ background: '#1d3557' }} />Cultura / Cidade</div>
+        <div className="leg"><div className="leg-dot" style={{ background: '#b5451b' }} />Gastronomia</div>
+        <div className="leg"><div className="leg-dot" style={{ background: '#6b2d8b' }} />Vida noturna / Compras</div>
+        <div className="leg"><div className="leg-dot" style={{ background: '#7b5e00' }} />Parque / Atração</div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="toolbar">
+        <button className="btn primary" onClick={() => { setEditingDay(null); setDayModalOpen(true); }}>
+          ＋ Adicionar dia
+        </button>
+        <button className="btn" onClick={() => setExpandAll(true)}>
+          ▼ Expandir tudo
+        </button>
+        <button className="btn" onClick={() => setExpandAll(false)}>
+          ▲ Recolher tudo
+        </button>
+        <button className="btn" onClick={() => window.print()}>
+          🖨️ Imprimir
+        </button>
+        <span className="edit-hint">✏️ Clique em qualquer texto para editar</span>
+      </div>
+
+      {/* Days */}
+      <div id="days-container">
+        {days.map((day, i) => (
+          <DayCard
+            key={day.id}
+            day={day}
+            index={i}
+            defaultOpen={expandAll || i < 2}
+            onUpdate={updateDay}
+            onRemove={removeDay}
+            onEditDay={(d) => { setEditingDay(d); setDayModalOpen(true); }}
+            onAddStop={openAddStop}
+            onUpdateStop={updateStop}
+            onRemoveStop={removeStop}
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDrop={handleDrop}
+            onDragEnd={handleDragEnd}
+            isDraggingOver={dragOverId === day.id}
+          />
+        ))}
+      </div>
+
+      <button className="add-day-btn" onClick={() => { setEditingDay(null); setDayModalOpen(true); }}>
+        ＋ Adicionar dia ao roteiro
+      </button>
+
+      {/* Modals */}
+      <AddDayModal
+        open={dayModalOpen}
+        day={editingDay}
+        onClose={() => { setDayModalOpen(false); setEditingDay(null); }}
+        onSave={handleSaveDay}
+      />
+      <AddStopModal
+        open={stopModalOpen}
+        onClose={() => { setStopModalOpen(false); setAddingStopDayId(null); }}
+        onSave={handleSaveStop}
+      />
+    </main>
   );
 }
